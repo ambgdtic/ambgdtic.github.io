@@ -36,7 +36,58 @@
     panel.innerHTML = `<h2>Entorno de pruebas</h2>
       <p class="alerta ${pruebas ? 'alerta-aviso' : 'alerta-info'}">${pruebas
         ? 'Esta sesión trabaja con registros ficticios y almacenamiento de pruebas.'
-        : 'Esta sesión está en Producción. El entorno de pruebas se abre en su implementación separada.'}</p>`;
+        : 'Esta sesión está en Producción. El entorno de pruebas se abre en su implementación separada.'}</p>
+      ${pruebas && DTIC.usuario()?.propietario === true ? `
+        <section class="apilado">
+          <h3>Activar Producción</h3>
+          <p>Se creará un libro separado para Producción. Los registros y la numeración ficticios quedarán en Pruebas. Al terminar, se cerrará esta sesión y deberá volver a entrar.</p>
+          <form class="rejilla" id="form-activar-produccion">
+            <div><label class="etiqueta" for="produccion-anio">Año del correlativo</label>
+              <input class="campo" id="produccion-anio" name="anio" type="number" min="2000" max="9999" step="1" value="2026" required></div>
+            <div><label class="etiqueta" for="produccion-ultimo">Último oficio emitido</label>
+              <input class="campo" id="produccion-ultimo" name="ultimo" type="number" min="0" step="1" value="715" aria-describedby="corte-produccion" required></div>
+            <p class="nota ancho" id="corte-produccion">El historial registra el 715. Verifique el valor antes de activar. El siguiente número se asignará al aprobar el primer oficio de Producción.</p>
+            <div class="ancho"><label class="etiqueta" for="produccion-firmante">Nombre del firmante</label>
+              <input class="campo" id="produccion-firmante" name="firmante" maxlength="160" required></div>
+            <div class="ancho"><label class="etiqueta" for="produccion-confirmacion">Escriba ACTIVAR PRODUCCION para confirmar</label>
+              <input class="campo" id="produccion-confirmacion" name="confirmacion" pattern="ACTIVAR PRODUCCION" maxlength="18" autocomplete="off" required></div>
+            <div class="acciones ancho"><button class="btn btn-prim" type="submit">Activar Producción</button></div>
+          </form>
+        </section>` : ''}`;
+    const formulario = $('#form-activar-produccion', panel);
+    formulario?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const campos = new FormData(formulario);
+      const firmante = String(campos.get('firmante') || '').trim();
+      if (!firmante) {
+        mensaje('Indique el nombre del firmante.', 'error');
+        $('#produccion-firmante', formulario).focus();
+        return;
+      }
+      const datos = { anio: Number(campos.get('anio')), ultimo: Number(campos.get('ultimo')), firmante,
+        confirmacion: campos.get('confirmacion') };
+      ocupar(e.submitter || $('button[type="submit"]', formulario), async () => {
+        let resultado;
+        try {
+          resultado = await api('admin.activarProduccion', datos, { escritura: true, sinReintento: true });
+        } catch (error) {
+          if (error.codigo !== 'CONEXION') throw error;
+          volverAEntrar('Activación pendiente de comprobar',
+            'No se recibió confirmación del servidor. Vuelva a entrar y compruebe el entorno activo antes de intentar otra activación.');
+          return;
+        }
+        const proximo = resultado?.proximoCorrelativo;
+        const detalle = Number.isInteger(proximo) ? ` El próximo oficio será el ${proximo}.` : '';
+        volverAEntrar('Producción activada', `El libro de Producción está activo.${detalle} Vuelva a iniciar sesión para continuar.`);
+      });
+    });
+  }
+
+  function volverAEntrar(titulo, detalle) {
+    const dialogo = modal(titulo, `<p>${html(detalle)}</p>`, [
+      { texto: 'Volver a iniciar sesión', clase: 'btn-prim', alHacer: (d) => d.close() }
+    ]);
+    dialogo.addEventListener('close', () => location.reload(), { once: true });
   }
 
   function editarUsuario(cuenta, actualizar) {
@@ -145,8 +196,38 @@
     }
   }
 
-  function migracion(panel) {
-    panel.innerHTML = '<h2>Migración</h2><p>El archivo histórico se incorpora por lotes revisados. Esta versión permite consultar los registros disponibles desde Correspondencia.</p>';
+  function migracion(panel, actual) {
+    const puedeImportar = DTIC.usuario()?.propietario === true && DTIC.sistema()?.entorno === 'PRODUCCION';
+    panel.innerHTML = `<h2>Migración</h2>
+      <p>El archivo histórico se incorpora por lotes revisados. Los registros disponibles se consultan desde Correspondencia.</p>
+      ${puedeImportar ? `<section class="apilado">
+        <h3>Importar historial Q4 de 2026</h3>
+        <p>La importación incorpora los datos de entradas y salidas que figuran en el libro. Los documentos originales permanecen en Drive y se incorporan por separado.</p>
+        <form class="apilado" id="form-historico">
+          <div><label class="etiqueta" for="historial-identificador">Enlace o ID del Google Sheets del historial</label>
+            <input class="campo" id="historial-identificador" name="identificador" maxlength="2000" autocomplete="off" required></div>
+          <div class="acciones"><button class="btn btn-prim" type="submit">Importar historial Q4</button></div>
+        </form>
+        <div id="resultado-historico" aria-live="polite"></div>
+      </section>` : ''}`;
+    const formulario = $('#form-historico', panel);
+    formulario?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const identificador = String(new FormData(formulario).get('identificador') || '').trim();
+      if (!identificador) {
+        mensaje('Indique el enlace o el ID del Google Sheets.', 'error');
+        $('#historial-identificador', formulario).focus();
+        return;
+      }
+      ocupar(e.submitter || $('button[type="submit"]', formulario), async () => {
+        const datos = await api('admin.importarHistoricoQ4', { identificador }, { escritura: true, sinReintento: true });
+        if (!actual()) return;
+        $('#resultado-historico', panel).innerHTML = `<dl class="detalle alerta alerta-ok">
+          ${valor('Entradas', datos.entradas)}${valor('Salidas', datos.salidas)}
+          ${valor('Omitidos', datos.omitidos)}${valor('Total', datos.total)}
+          </dl>`;
+      });
+    });
   }
 
   function editarDestinatario(opcion, actualizar) {

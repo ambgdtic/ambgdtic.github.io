@@ -1,7 +1,7 @@
 'use strict';
 
 const DTIC = (() => {
-  const version = '0.2.0-beta';
+  const version = '0.2.1-beta';
   const config = window.DTIC_CONFIG || {};
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   const ficticio = config.modo === 'pruebas' &&

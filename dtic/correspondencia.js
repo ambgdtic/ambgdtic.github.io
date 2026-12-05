@@ -324,7 +324,7 @@
     cuerpo.addEventListener('click', abrirDetalle);
 
     async function actualizarAlertas() {
-      if (DTIC.usuario()?.rol !== 'COORDINADOR') return;
+      if (!permiso('enviar')) return;
       const area = $('#alertas-correspondencia', contenedor);
       try {
         const { registros, total } = await api('correspondencia.alertas');
@@ -417,7 +417,7 @@
     $('#nueva-entrada', contenedor)?.addEventListener('click', (e) => ocupar(e.currentTarget, () => editor('ENTRADA', null, actualizar)));
     $('#exportar', contenedor)?.addEventListener('click', (e) => ocupar(e.currentTarget, exportar));
     await actualizar();
-    if (DTIC.usuario()?.rol === 'COORDINADOR') {
+    if (permiso('enviar')) {
       const consultarAlertas = async () => {
         if (!actual()) return;
         if (!document.hidden) await actualizarAlertas();
